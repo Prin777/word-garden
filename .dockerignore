@@ -6,3 +6,8 @@
 !lib.mjs
 !public/
 !public/**
+
+!storage.mjs
+!insights.mjs
+!piper.mjs
+!sessions.mjs

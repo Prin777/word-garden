@@ -4,6 +4,18 @@ import {mkdir, readFile, rm} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {createInterface} from 'node:readline';
+import {setTimeout as delay} from 'node:timers/promises';
+
+async function retryWhileLocked(operation) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (attempt >= 10 || !['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      await delay(10 * (attempt + 1));
+    }
+  }
+}
 
 export function audioName(word) {
   return createHash('sha256').update(word.word.trim()).digest('hex') + '.wav';
@@ -40,6 +52,7 @@ export async function createPiper(root) {
       const job = queue.then(async () => {
         if (stopped) throw stopped;
         const file = randomUUID() + '.wav';
+        const output = path.join(cwd, file);
         let timer;
         try {
           await new Promise((resolve, reject) => {
@@ -50,7 +63,8 @@ export async function createPiper(root) {
             }, 30000);
             worker.stdin.write(JSON.stringify({text, output_file:file}) + '\n');
           });
-          const audio = await readFile(path.join(cwd, file));
+          // Piper reports the output path just before closing the WAV on Windows.
+          const audio = await retryWhileLocked(() => readFile(output));
           if (audio.length <= 44 || audio.toString('ascii', 0, 4) !== 'RIFF') {
             throw new Error('Piper 未生成有效的 WAV 音频');
           }
@@ -58,7 +72,7 @@ export async function createPiper(root) {
         } finally {
           clearTimeout(timer);
           pending = undefined;
-          await rm(path.join(cwd, file), {force:true});
+          await retryWhileLocked(() => rm(output, {force:true}));
         }
       });
       queue = job.catch(() => {});

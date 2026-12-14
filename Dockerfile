@@ -3,7 +3,7 @@ WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.mjs lib.mjs ./
+COPY *.mjs ./
 COPY public ./public
 EXPOSE 3000
 VOLUME ["/data"]
